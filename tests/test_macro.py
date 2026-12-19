@@ -160,8 +160,9 @@ class Vision(unittest.TestCase):
     def test_bright_background_bleed(self):
         """카드가 반투명이라 밝은 배경이 비쳐도 읽어야 한다."""
         rng = np.random.default_rng(0)           # 크고 흐릿한 얼룩 (합성 배경)
-        backgrounds = [cv2.resize(rng.integers(20, 256, (4, 5, 3), np.uint8), (v.CARDS[2], v.CARDS[3]),
+        backgrounds = [cv2.resize(rng.integers(20, 256, (4, 5, 3), np.uint8), (v.CARDS[2], 330),
                                   interpolation=cv2.INTER_CUBIC) for _ in range(6)]
+        backgrounds = [np.vstack([b, b])[:v.CARDS[3]] for b in backgrounds]
         for n, want in {1: (A, B), 2: (None, A)}.items():
             cards = crop(sample(n), v.CARDS).astype(float)
             for bg in backgrounds:
@@ -220,6 +221,12 @@ class Vision(unittest.TestCase):
             got = v.read_order(crop(f, v.CARDS), 0), v.read_order(crop(f, v.CARDS), 1)
             self.assertEqual(got, (A, B), dy)
 
+    def test_third_row(self):
+        """게임에서 캡처한 화면: 1번은 완료 문구, 2번은 완료 연출, 3번이 다음 주문."""
+        cards = cv2.imread(str(SAMPLES / "third_card.png"))
+        self.assertEqual([v.read_order(cards, row) for row in range(3)], [None, None, ("green", "milk")])
+        self.assertIsNone(v.read_order(crop(sample(1), v.CARDS), 2))
+
     def test_bean_only_and_black(self):
         cards = crop(sample(1), v.CARDS).copy()
         cards[:154, 118:] = 12
@@ -229,8 +236,8 @@ class Vision(unittest.TestCase):
 
 class Logic(unittest.TestCase):
     def feed(self, ch, frames):
-        for i, (a, b) in enumerate(frames):
-            if r := ch.push(a, b, i * 0.1):
+        for i, (a, b, *c) in enumerate(frames):
+            if r := ch.push(a, b, c[0] if c else None, i * 0.1):
                 return i, r[0], r[1]
 
     def test_success_uses_cached_second(self):
@@ -242,6 +249,16 @@ class Logic(unittest.TestCase):
     def test_no_cache_reads_second_then_first(self):
         self.assertEqual(self.feed(Chooser(A), [(None, None)] * 3 + [(None, B)] * 3)[1], B)
         self.assertEqual(self.feed(Chooser(A), [(None, None)] * 3 + [(C, None)] * 3)[1], C)
+
+    def test_third_card(self):
+        """완료된 카드 두 장이 남아 있으면 3번 칸이 다음 주문이다."""
+        for second in (A, None):                                     # 방금 만든 카드가 빛나기 전 / 빛나는 중
+            self.assertEqual(self.feed(Chooser(A), [(None, second, C)] * 3), (1, C, "3번 카드"))
+        self.assertEqual(self.feed(Chooser(A), [(None, A, A)] * 3), (1, A, "3번 카드"))      # 같은 주문이 또 나옴
+        self.assertEqual(self.feed(Chooser(A), [(None, A, C), (None, C, None)]), (1, C, "2번 카드"))   # 당겨지는 중
+        self.assertEqual(self.feed(Chooser(A), [(None, B, C)] * 3)[1], B)         # 2번이 다음 주문이면 2번
+        self.assertEqual(self.feed(Chooser(A, B), [(None, None, C)] * 3)[1], B)   # 미리 읽은 것이 먼저
+        self.assertEqual(self.feed(Chooser(A), [(A, B, C)] * 20)[1], A)           # 실패하면 1번 다시
 
     def test_failure_retries_first(self):
         i, order, why = self.feed(Chooser(A, B), [(A, B)] * 20)
@@ -749,6 +766,15 @@ class FakeGame(macro.Macro):
         self.presses.append(how)
         if how in self.works:
             self.now = 3 - self.now
+
+
+class NextKey(unittest.TestCase):
+    def test_total_failure_keeps_usual_way(self):
+        for usual in (False, True):
+            g = FakeGame(set())
+            g.next_by_click = usual
+            self.assertFalse(g.advance(2))
+            self.assertEqual((len(g.presses), g.next_by_click), (3, usual))
 
 
 class Reset(unittest.TestCase):

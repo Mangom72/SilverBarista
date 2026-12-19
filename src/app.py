@@ -7,7 +7,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-NAME, VERSION = "SilverBarista", "1.0.0"
+NAME, VERSION = "SilverBarista", "1.1.0"
 FROZEN = getattr(sys, "frozen", False)                # exe로 묶여 실행 중인지
 _root = Path(__file__).resolve().parent.parent
 ASSETS = (Path(sys._MEIPASS) if FROZEN else _root) / "assets"

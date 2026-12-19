@@ -316,6 +316,13 @@ class Macro:
         cards = self.grab(v.CARDS)
         return v.read_order(cards, 0), v.read_order(cards, 1)
 
+    def choices(self, made):
+        """세 칸의 주문. 3번은 앞의 두 칸에 다음 주문이 없을 때만 읽는다."""
+        cards = self.grab(v.CARDS)
+        first, second = v.read_order(cards, 0), v.read_order(cards, 1)
+        third = v.read_order(cards, 2) if made and first is None and second in (None, made) else None
+        return first, second, third
+
     def track_score(self):
         """점수를 읽는다. 완료 직후에는 빛 효과에 가려서, 만드는 동안 틈틈이 부른다."""
         now = time.perf_counter()
@@ -541,7 +548,7 @@ class Macro:
     def advance(self, target, each=None, slow=1.5):
         """다음을 눌러 target 단계로 간다. 씹히면 스페이스와 클릭을 번갈아 쓰고,
         통한 방법을 계속 쓴다. 중간에 타이밍 바가 뜨면 처리한다."""
-        begin, got = time.perf_counter(), False
+        begin, got, usual = time.perf_counter(), False, self.next_by_click
 
         def check():
             nonlocal got
@@ -562,6 +569,7 @@ class Macro:
         logging.info("    Step %d까지 %.2f초 (%s, %d번째)%s", target, time.perf_counter() - begin,
                      "클릭" if self.next_by_click else "스페이스", n, "" if got else " 실패")
         if not got:
+            self.next_by_click = usual         # 통한 방법이 없으면 원래대로
             self.say("Step {n}로 넘어가지 않음", n=target)
         return bool(got)
 
@@ -652,7 +660,7 @@ class Macro:
             begin, snapped = time.perf_counter(), False
             chooser, picked, end = Chooser(made, cached), None, begin + 3
             while picked is None and time.perf_counter() < end:
-                picked = chooser.push(*self.orders(), time.perf_counter())
+                picked = chooser.push(*self.choices(made), time.perf_counter())
                 self.track_score()
                 if picked is None and not snapped and time.perf_counter() - begin > SNAP_AFTER:
                     snapped = True

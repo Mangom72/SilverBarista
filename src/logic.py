@@ -105,7 +105,7 @@ class Chooser:
         self.made, self.cached, self.grace = made, cached, grace
         self.stable, self.start = Stable(), None
 
-    def push(self, first, second, now):
+    def push(self, first, second, third, now):
         if self.start is None:
             self.start = now
         # 고른 결과만 안정되면 된다. 다른 카드의 판독이 흔들려도 기다리지 않는다.
@@ -113,12 +113,15 @@ class Chooser:
             order, why = first, "1번 카드"
         elif self.cached:
             order, why = self.cached, "미리 읽은 2번"
+        elif third is not None and second in (None, self.made):
+            # 연달아 빨리 끝내면 완료된 카드 두 장이 아직 남아 있고 다음 주문은 3번 칸에 뜬다
+            order, why = third, "3번 카드"
         else:
             order, why = second, "2번 카드"
-        if not self.stable.push((order, why)) or order is None:
+        if not self.stable.push(order) or order is None:
             return None
         # 방금 만든 주문이 그대로면 완료 반영이 늦은 것일 수 있어 잠시 기다린다.
-        if order == self.made and order != self.cached:
+        if order == self.made and order != self.cached and why != "3번 카드":
             if now - self.start < self.grace:
                 return None
             if first is not None:

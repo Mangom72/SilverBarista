@@ -71,7 +71,7 @@ EN = {
     "게임 화면 대기": "Waiting for the game screen", "주문 판독 대기": "Waiting to read an order",
     "Step {step} · 다음 버튼 {next} · {ms}ms": "Step {step} · Next {next} · {ms}ms",
     "{error} (실행 기록을 확인하세요)": "{error} (check the log)",
-    "1번 카드": "Card 1", "2번 카드": "Card 2", "미리 읽은 2번": "Card 2 (read ahead)", "1번 카드 재시도": "Card 1 retry",
+    "1번 카드": "Card 1", "2번 카드": "Card 2", "3번 카드": "Card 3", "미리 읽은 2번": "Card 2 (read ahead)", "1번 카드 재시도": "Card 1 retry",
 }
 TABLES = {"ko": {}, "en": EN}
 
