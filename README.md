@@ -1,0 +1,168 @@
+<p align="center"><img src="assets/icon.png" alt="" width="96" height="96"></p>
+<h1 align="center">SilverBarista</h1>
+
+<p align="center">
+  <strong>SilverPalace(실버 팰리스) 커피 공방 미니게임을 F8로 자동 진행합니다.</strong><br>
+  실버팰리스 커피 공방 매크로 · Windows용 프로그램
+</p>
+
+<p align="center">
+  <a href="https://github.com/Mangom72/SilverBarista/releases/latest"><img alt="최신 릴리스" src="https://img.shields.io/github/v/release/Mangom72/SilverBarista?style=flat-square&color=b9b2ef"></a>
+  <a href="https://github.com/Mangom72/SilverBarista/actions/workflows/windows.yml"><img alt="Windows 검사 상태" src="https://github.com/Mangom72/SilverBarista/actions/workflows/windows.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="MIT 라이선스" src="https://img.shields.io/badge/license-MIT-8cc8aa?style=flat-square"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/Mangom72/SilverBarista/releases/latest/download/SilverBarista.exe"><strong>다운로드</strong></a>
+  · <a href="#설치">설치</a>
+  · <a href="#빠른-시작">빠른 시작</a>
+  · <a href="#문제-해결">문제 해결</a>
+  · <a href="docs/README.en.md">English</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/window.png" alt="현재 점수와 목표, 사용할 일정표, 게임 창을 보여 주는 SilverBarista 창" width="430">
+</p>
+
+<p align="center"><sub>예시 값으로 만든 화면입니다.</sub></p>
+
+SilverBarista는 SilverPalace의 커피 공방(커피 주문, 일일 영업)을 대신 하는 매크로입니다. 게임 화면에서 주문 카드를 읽어 원두, 컵, 토핑을 고르고, 목표한 만큼 벌면 영업을 종료하고 보상까지 수령합니다. 화면만 보고 마우스와 키보드로 조작하며, 게임 파일이나 메모리는 건드리지 않습니다.
+
+> [!WARNING]
+> 매크로 사용은 게임 약관에 어긋날 수 있고 계정이 제재받을 수 있습니다. 약관을 확인하고 본인 책임으로 사용하십시오. 탐지를 피하는 기능은 없습니다.
+
+## 주요 기능
+
+| 기능 | 하는 일 |
+| --- | --- |
+| 주문 자동 제조 | 재료가 1~4개인 주문을 읽어 만듭니다. 커피를 만드는 동안 다음 주문을 미리 읽습니다. |
+| 타이밍 바 | 스노우탑 주문의 타이밍 바에서 화살표가 금색 구간에 올 때 누릅니다. |
+| 실패 복구 | 음료가 틀리면 같은 주문을 다시 만들고, 입력이 씹히면 다른 방법으로 다시 누릅니다. |
+| 일정표 목표 | 쓸 자유 일정표 수를 정하면 필요한 상자와 점수를 계산해 그만큼만 합니다. |
+| 자동 종료와 수령 | 목표에 닿으면 만들던 커피를 멈추고 영업 종료 후 보상을 수령합니다. 한 판으로 모자라면 다시 도전합니다. |
+| 게임 위 위젯 | 시간, 진행률, 점수, 지금 만드는 주문을 게임 화면 위에 표시합니다. 클릭은 게임으로 통과합니다. |
+| 한국어 / 영어 | 앱 화면의 언어를 바꿀 수 있습니다. |
+
+## 요구 사항
+
+- Windows 10 또는 11 (x64). 별도 런타임은 필요 없습니다.
+- **UI 언어를 한국어로** 설정한 SilverPalace
+- **16:9** 게임 화면
+
+GeForce NOW 전체 화면(2560x1440)에서 만들고 확인했습니다. 다른 크기는 스크린샷을 720p부터 4K까지 바꿔 인식만 확인했고, PC에 직접 설치한 게임에서는 아직 확인하지 못했습니다.
+
+## 설치
+
+1. [SilverBarista.exe를 받아](https://github.com/Mangom72/SilverBarista/releases/latest/download/SilverBarista.exe) 원하는 폴더에 두고 실행하십시오. 설치 과정은 없습니다. 파일 하나에 모두 들어 있어 창이 뜨기까지 10초 정도 걸릴 수 있습니다.
+2. Windows 검색에 나오게 하려면 **고급 → 시작 메뉴와 Windows 검색**에서 **추가**를 누르십시오. exe를 옮겼다면 **제거**한 뒤 다시 추가하십시오.
+
+서명하지 않은 프로그램이라 처음 실행할 때 Windows SmartScreen 경고가 뜰 수 있습니다. [릴리스](https://github.com/Mangom72/SilverBarista/releases/latest)에 적힌 SHA-256과 받은 파일을 비교한 뒤 실행하십시오.
+
+```powershell
+Get-FileHash .\SilverBarista.exe
+```
+
+지우려면 시작 메뉴에서 **제거**한 뒤 exe와 `%LOCALAPPDATA%\SilverBarista` 폴더를 삭제하십시오.
+
+## 빠른 시작
+
+1. 게임 설정에서 **UI 언어를 한국어로** 바꾸십시오. 화면의 한국어 글자를 읽으므로 다른 언어에서는 작동하지 않습니다.
+2. **게임 창 → 매크로를 쓸 창**에서 게임 창을 고르십시오. 처음 실행하면 열려 있는 SilverPalace 창을 먼저 고르고, 없으면 GeForce NOW로 둡니다.
+3. **사용할 일정표**에 쓸 장수를 넣으십시오. 가진 장수보다 많이 넣지 마십시오.
+4. 게임에서 커피 공방 영업을 시작하고 **F8**을 누르십시오. 다시 누르면 멈춥니다.
+
+매크로는 고른 창이 맨 앞에 있을 때만 입력합니다. 다른 창으로 바꾸면 기다렸다가 게임 화면으로 돌아오면 이어서 합니다.
+
+<p align="center">
+  <img src="docs/images/widget.png" alt="실행 시간, 진행률, 완료 수, 점수, 만드는 주문이 세 줄로 표시된 위젯" width="390">
+</p>
+
+## 사용 안내
+
+### 목표와 보상
+
+경영 점수 500점마다 상자 1개를 받고, 한 판에 최대 50개까지 받습니다. 상자 하나를 수령하는 데 일정표 2장을 씁니다. 홀수로 넣으면 남는 1장은 쓰지 않습니다.
+
+| 상황 | 동작 |
+| --- | --- |
+| 목표를 채움 | 영업 종료 → 보상 수령 → 정지 |
+| 못 채운 채 판이 끝남 | 보상 수령 → 다시 도전 → 남은 만큼 계속 |
+| 일정표 100장을 넘는 목표 | 50상자마다 수령하고 다시 도전 |
+| 목표보다 많이 벌음 | 받을 상자를 줄여 정한 장수만 사용 |
+| 일정표가 모자람 | 받을 수 있는 만큼 수령하고 정지. 하나도 받을 수 없으면 수령하지 않고 정지 |
+
+**자동으로 영업 종료하고 수령**을 끄면 목표에서 멈추기만 합니다. **목표 사용**을 끄면 직접 멈출 때까지 만듭니다.
+
+자동 수령을 켠 채로 직접 영업을 종료하면, 판이 일찍 끝난 것으로 보고 수령한 뒤 다시 도전합니다. 그만하려면 **F8**로 먼저 멈추십시오.
+
+### 단축키
+
+| 기본 키 | 동작 |
+| --- | --- |
+| <kbd>F8</kbd> | 시작 / 정지 |
+| <kbd>F9</kbd> | 프로그램 종료 |
+
+설정에서 F1~F12 중 다른 키로 바꿀 수 있습니다. 종료 키는 **없음**으로 둘 수 있습니다. 창을 닫아도 트레이에서 계속 실행됩니다.
+
+## 개인정보
+
+화면은 이 PC에서만 분석하며 어디에도 보내지 않습니다. 설정, 실행 기록, 읽지 못한 주문 카드와 보상 화면은 `%LOCALAPPDATA%\SilverBarista` 폴더에 저장합니다.
+
+## 문제 해결
+
+<details>
+<summary><strong>F8을 눌러도 "창 대기"로 나옵니다</strong></summary>
+
+**게임 창**에서 고른 창이 맨 앞에 있어야 합니다. 게임 화면을 한 번 클릭하십시오. 목록은 펼칠 때마다 새로 찾습니다.
+</details>
+
+<details>
+<summary><strong>"게임 화면 대기"에서 넘어가지 않습니다</strong></summary>
+
+게임 언어가 한국어인지, 게임 화면이 16:9인지 확인하십시오. 창 위아래나 옆에 검은 여백이 있으면 위치가 어긋납니다.
+</details>
+
+<details>
+<summary><strong>인식은 되는데 클릭이 되지 않습니다</strong></summary>
+
+게임이 관리자 권한으로 실행 중이면 Windows가 입력을 막습니다. 게임이 매크로 입력을 받지 않을 수도 있습니다.
+</details>
+
+<details>
+<summary><strong>브라우저로 게임을 하는데 다른 탭에서도 움직입니다</strong></summary>
+
+창은 프로그램 단위로 구분합니다. 브라우저를 골랐다면 매크로를 켠 동안 게임 탭만 앞에 두십시오.
+</details>
+
+해결되지 않으면 [이슈](https://github.com/Mangom72/SilverBarista/issues)에 증상과 Windows 버전, 화면 해상도를 남겨 주십시오. 스크린샷을 올리기 전에 왼쪽 아래의 UID를 가리십시오.
+
+## 개발
+
+Python 3.12, OpenCV, PySide6으로 만들었습니다.
+
+| 위치 | 내용 |
+| --- | --- |
+| `src/main.py` / `app.py` | 실행 시작점 / 이름, 파일 위치, 시작 메뉴 |
+| `src/macro.py` | 입력, 진행 순서, 영업 종료와 수령 |
+| `src/vision.py` | 주문, 점수, 타이밍 바, 종료 화면 인식 |
+| `src/logic.py` | 주문 고르기, 타이밍 예측, 목표 판정 |
+| `src/ui.py` / `lang.py` | 창, 위젯, 트레이 / 앱 언어 |
+| `src/settings.py` | 설정 저장과 보상 계산 |
+| `assets/templates` | 인식용 이미지 |
+| `tests` | 테스트와 테스트용 화면 조각 |
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\pip install -r requirements.txt pyinstaller
+.\.venv\Scripts\python src\main.py
+.\.venv\Scripts\python -m unittest discover -s tests
+.\.venv\Scripts\pyinstaller SilverBarista.spec
+```
+
+테스트는 게임에 입력을 보내지 않습니다. exe는 `dist` 폴더에 만들어집니다.
+
+## 라이선스
+
+코드는 [MIT 라이선스](LICENSE)로 배포합니다. 게임 화면에서 가져온 이미지(`assets/templates`, `tests/samples`)의 권리는 게임사에 있으며 MIT 라이선스가 적용되지 않습니다. 글꼴과 구성 요소는 [타사 구성 요소 안내](THIRD_PARTY_NOTICES.md)를 참고하십시오.
+
+SilverPalace 개발사·배급사, NVIDIA와 관련이 없는 개인 프로젝트입니다.
