@@ -12,7 +12,7 @@ use crate::look::{View, coffee_rgba, comma};
 use crate::settings::*;
 use crate::vision::{self as v, Bar, Item, Item::*, Order, Region, Screen};
 use crate::win::{Key, find_silver_palace};
-use crate::{shell, ui};
+use crate::{shell, ui, update};
 
 // ---------------------------------------------------------------- 화면 인식
 
@@ -149,6 +149,45 @@ fn reads_reward_screen() {
 }
 
 #[test]
+fn reads_start_screen() {
+    let [title, start] = ["lobby_title.png", "lobby_start.png"].map(load);
+    assert!(v::is_lobby(&title, &start));
+    for n in 1..12 {
+        for f in sample(n) {
+            assert!(!v::is_lobby(&cut(&f, v::PEAK), &cut(&f, v::START)), "{n}");
+            assert_eq!(v::read_tickets(&cut(&f, v::TICKETS)), None, "{n}");
+        }
+    }
+    // 게임에서 캡처한 숫자. 다른 장수는 이 숫자들로 만든다.
+    for n in [51, 86, 59, 1] {
+        assert_eq!(v::read_tickets(&load(&format!("tickets_{n}.png"))), Some(n));
+    }
+    let real = load("tickets_51.png").min();
+    for (text, want) in [("0", 0), ("2", 2), ("27", 27), ("48", 48), ("69", 69), ("135", 135), ("240", 240), ("298", 298), ("300", 300)] {
+        let mut img = Img::filled(v::TICKETS.2, v::TICKETS.3, 3, 12);
+        let mut x = 128;
+        let mut put = |glyph: &Img| {
+            x -= glyph.w + 2;
+            for (j, i) in (0..glyph.h).flat_map(|j| (0..glyph.w).map(move |i| (j, i))) {
+                let at = ((j + 11) * img.w + x + i) * 3;
+                img.data[at..at + 3].fill(glyph.px(i, j)[0].max(12));
+            }
+        };
+        "300".chars().rev().for_each(|c| put(&ticket_digit(c)));
+        put(&real.crop(77, 10, 11, 25));
+        text.chars().rev().for_each(|c| put(&ticket_digit(c)));
+        assert_eq!(v::read_tickets(&img), Some(want), "{text}");
+    }
+}
+
+fn ticket_digit(c: char) -> Img {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(format!("../assets/templates/_ticket{c}.png"));
+    let img = Img::decode(&std::fs::read(path).unwrap()).channel(0);
+    let w = (img.w as f64 * 18.0 / img.h as f64).round() as usize;
+    resize(&img, w, 18)
+}
+
+#[test]
 fn reads_moved_and_third_cards() {
     // 실제로 못 읽었던 화면 (카드가 12픽셀 위). 저장 당시 영역은 y=230부터였다.
     let real = load("bean_only_card.png");
@@ -251,7 +290,7 @@ fn stops_at_the_target_score() {
 }
 
 /// 60fps 영상이 늦게 보이고 입력도 늦게 닿는 가상 게임에서 금색에 맞는 비율.
-fn bar_rate(delay: f64, speeds: &[f64], drift: f64) -> f64 {
+fn bar_rate(delay: f64, speeds: &[f64], drift: f64, every: f64) -> f64 {
     let (mut hit, mut all, mut seed) = (0, 0, 1u64);
     let mut random = || {
         seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
@@ -268,12 +307,12 @@ fn bar_rate(delay: f64, speeds: &[f64], drift: f64) -> f64 {
                 while t < 20.0 {
                     let shown = ((t - delay * 0.65) * 60.0).floor() / 60.0;
                     let c = center(shown);
-                    if aim.push(t, arrow(shown).round(), (c - 28.0).round(), (c + 28.0).round()) {
-                        let real = t + delay * 0.35;
+                    if let Some(wait) = aim.push(t, arrow(shown).round(), (c - 28.0).round(), (c + 28.0).round()) {
+                        let real = t + wait + delay * 0.35;
                         hit += i32::from((arrow(real) - center(real)).abs() <= 28.0);
                         break;
                     }
-                    t += 0.008 + random() * 0.014;
+                    t += every * (0.6 + random() * 0.8);
                 }
             }
         }
@@ -283,11 +322,14 @@ fn bar_rate(delay: f64, speeds: &[f64], drift: f64) -> f64 {
 
 #[test]
 fn presses_in_the_gold_zone() {
-    assert!(bar_rate(0.07, &[200.0, 400.0], 0.0) >= 0.97);
-    assert!(bar_rate(0.07, &[600.0, 800.0], 0.0) >= 0.97);
-    assert!(bar_rate(0.05, &[200.0, 400.0, 600.0], 0.0) >= 0.95);
-    assert!(bar_rate(0.09, &[200.0, 400.0, 600.0], 0.0) >= 0.95);
-    assert!(bar_rate(0.07, &[300.0, 600.0], 60.0) >= 0.95);
+    assert!(bar_rate(0.07, &[200.0, 400.0], 0.0, 0.015) >= 0.97);
+    assert!(bar_rate(0.07, &[600.0, 800.0], 0.0, 0.015) >= 0.97);
+    assert!(bar_rate(0.05, &[200.0, 400.0, 600.0], 0.0, 0.015) >= 0.95);
+    assert!(bar_rate(0.09, &[200.0, 400.0, 600.0], 0.0, 0.015) >= 0.95);
+    assert!(bar_rate(0.07, &[300.0, 600.0], 60.0, 0.015) >= 0.95);
+    // 화면을 읽는 간격이 길어져도
+    let slow = [0.03, 0.04, 0.05, 0.06].map(|every| bar_rate(0.07, &[200.0, 300.0, 400.0], 0.0, every));
+    assert!(slow.iter().all(|r| *r >= 0.95), "{slow:?}");
 }
 
 // ---------------------------------------------------------------- 설정과 언어
@@ -428,6 +470,46 @@ fn finds_silver_palace() {
     assert_eq!(find(&[("chrome.exe", "Silver Palace 공략 - Chrome"), gfn]), None);
 }
 
+#[test]
+fn updates_only_to_newer_releases() {
+    let hash = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"; // "abc"의 SHA-256
+    assert_eq!(update::sha256(b"abc").as_deref(), Some(hash));
+    let json = |tag: &str, host: &str, digest: &str| {
+        format!(
+            r#"{{"tag_name": "{tag}", "assets": [{{"name": "other.zip"}}, {{"name": "SilverBarista.exe", "digest": "{digest}",
+            "browser_download_url": "https://{host}/Mangom72/SilverBarista/releases/download/{tag}/SilverBarista.exe"}}]}}"#
+        )
+    };
+    let (git, good) = ("github.com", format!("sha256:{hash}"));
+    let find = |text: String| update::newer(text.as_bytes(), "2.1.0").map(|r| r.version);
+    assert_eq!(find(json("v2.1.1", git, &good)).as_deref(), Some("2.1.1"));
+    assert_eq!(find(json("v2.10.0", git, &good)).as_deref(), Some("2.10.0"));
+    for bad in [
+        json("v2.1.0", git, &good),
+        json("v2.0.9", git, &good),
+        json("v3", git, &good),
+        json("v3.0.0", "example.com", &good),
+        json("v3.0.0", git, "sha256:12"),
+        json("v3.0.0", git, ""),
+        "{".into(),
+    ] {
+        assert_eq!(find(bad.clone()), None, "{bad}");
+    }
+}
+
+#[test]
+fn replaces_the_exe_only_with_a_checked_file() {
+    let exe = temp().join("a.exe");
+    std::fs::write(&exe, "MZ old").unwrap();
+    let new = b"MZ new";
+    assert!(update::install(&exe, new, &"0".repeat(64)).is_err());
+    assert!(update::install(&exe, b"html", &update::sha256(b"html").unwrap()).is_err());
+    assert_eq!(std::fs::read(&exe).unwrap(), b"MZ old");
+    update::install(&exe, new, &update::sha256(new).unwrap()).unwrap();
+    assert_eq!((std::fs::read(&exe).unwrap(), std::fs::read(exe.with_extension("old")).unwrap()), (new.to_vec(), b"MZ old".to_vec()));
+    assert!(!exe.with_extension("new").exists());
+}
+
 // ---------------------------------------------------------------- 진행
 
 /// 입력을 보내지 않는 가짜 게임. 시계도 가짜라 바로 끝난다.
@@ -454,6 +536,8 @@ struct Fake {
     earned: Option<u32>,
     picked: u32,
     readable: bool,
+    /// 시작 화면에 보이는 남은 일정표. 시작하면 None
+    lobby: Option<u32>,
     red: bool,
     claim_works: bool,
     stop_at: Option<Pos>,
@@ -480,6 +564,7 @@ impl Fake {
             earned: None,
             picked: 1,
             readable: true,
+            lobby: None,
             red: false,
             claim_works: true,
             stop_at: None,
@@ -533,7 +618,7 @@ impl World for Fake {
 
     fn step(&mut self) -> Run<Option<u8>> {
         self.tick();
-        Ok(if self.at.is_none() && !self.dialog { self.step } else { None })
+        Ok(if self.at.is_none() && !self.dialog && self.lobby.is_none() { self.step } else { None })
     }
 
     fn bar(&mut self) -> Run<Option<Bar>> {
@@ -544,6 +629,15 @@ impl World for Fake {
     fn dialog(&mut self) -> Run<bool> {
         self.tick();
         Ok(self.dialog)
+    }
+
+    fn lobby(&mut self) -> Run<bool> {
+        self.tick();
+        Ok(self.lobby.is_some())
+    }
+
+    fn tickets(&mut self) -> Run<Option<u32>> {
+        Ok(self.lobby.filter(|_| self.readable))
     }
 
     fn score(&mut self) -> Run<Option<u32>> {
@@ -583,6 +677,10 @@ impl World for Fake {
     fn click(&mut self, pos: Pos, _: f64) -> Run<()> {
         self.clock += 0.12;
         match (pos, self.at) {
+            (START_BUTTON, None) if self.lobby.take().is_some() => {
+                self.log.push("start");
+                self.round_start = self.clock;
+            }
             (RESET, None) => {
                 self.log.push("reset");
                 self.dialog = self.has_dialog;
@@ -691,6 +789,22 @@ fn plays_many_rounds() {
     assert_eq!(exits(&m), [&round[..], &round[..], &round[..5]].concat());
     let s = m.state();
     assert_eq!((s.round, s.banked, s.reached, s.goal()), (3, 120, true, Some(10000)));
+}
+
+#[test]
+fn uses_all_tickets_from_the_start_screen() {
+    // 설정한 100장이 아니라 남은 130장을 쓴다
+    let world = Fake { lobby: Some(130), tickets: 65, scores: vec![25120, 8000], ..Fake::new() };
+    let mut m = start(world, |d| (d.use_all, d.target_on) = (true, false));
+    assert_eq!(m.play(), Err(Halt::Stopped));
+    assert_eq!(exits(&m), ["start", "pause", "end", "result", "reward", "claimed", "game", "pause", "end", "result", "reward", "-", "claimed"]);
+    assert_eq!(sums(&m), (65, 2, true, false));
+    // 못 읽거나 남은 것이 없으면 시작하지 않는다
+    for (lobby, readable, failed) in [(50, false, true), (1, true, false)] {
+        let mut m = start(Fake { lobby: Some(lobby), readable, ..Fake::new() }, |d| d.use_all = true);
+        assert_eq!(m.play(), Err(Halt::Stopped));
+        assert_eq!((exits(&m).len(), m.state().failed, m.world.lobby), (0, failed, Some(lobby)));
+    }
 }
 
 #[test]
@@ -893,9 +1007,7 @@ fn window_changes_settings() {
     // 직접 입력
     let field = s.find("98장").center();
     s.click(field);
-    for key in [egui::Key::End, egui::Key::Backspace, egui::Key::Backspace] {
-        s.frame(vec![egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE }]);
-    }
+    s.frame(Vec::new()); // 누르면 숫자 전체가 골라져 바로 새로 쓸 수 있다
     s.frame(vec![egui::Event::Text("59".into())]);
     s.click(egui::pos2(200.0, 1090.0));
     assert_eq!(s.data().tickets, 59);
@@ -917,6 +1029,21 @@ fn window_changes_settings() {
     assert!(s.shared.lock().running);
     s.click(start);
     assert!(!s.shared.lock().running);
+}
+
+#[test]
+fn restarts_into_the_update_only_when_stopped() {
+    let mut s = Stage::new();
+    s.frame(Vec::new());
+    s.shared.lock().updated = Some("9.9.9".into());
+    s.frame(Vec::new());
+    let press = s.find("다시 시작").center();
+    s.shared.lock().toggle();
+    s.click(press); // 매크로가 도는 중에는 눌리지 않는다
+    assert!(!s.shared.lock().restart && !s.shared.lock().quit);
+    s.shared.lock().toggle();
+    s.click(press);
+    assert!(s.shared.lock().restart && s.shared.lock().quit);
 }
 
 #[test]
@@ -964,7 +1091,7 @@ fn english_window_has_no_korean() {
 #[test]
 fn widget_stays_out_of_read_areas() {
     let areas =
-        [v::CARDS, v::HEADER, v::DIALOG, v::BAR, v::NEXT, v::PAUSE, v::RESULT, v::REWARD, v::CLAIMED, v::COST, v::COUNT];
+        [v::CARDS, v::HEADER, v::DIALOG, v::BAR, v::NEXT, v::PAUSE, v::RESULT, v::REWARD, v::CLAIMED, v::COST, v::COUNT, v::PEAK, v::START, v::TICKETS];
     for width in [640, 1280, 1920, 2560, 3840] {
         for dpi in [1.0, 1.25, 1.5, 2.0] {
             for right in [true, false] {
@@ -974,7 +1101,7 @@ fn widget_stays_out_of_read_areas() {
                 for (ax, ay, aw, ah) in areas.map(|(x, y, w, h)| (x as f64, y as f64, w as f64, h as f64)) {
                     assert!(x >= ax + aw || ax >= x + w || y >= ay + ah || ay >= y + h, "{width} {dpi} {right}");
                 }
-                assert!(x + w < if right { 1799.0 } else { 875.0 }); // 점수와 타이머를 가리지 않는다
+                assert!(x + w < if right { 1610.0 } else { 875.0 }); // 점수와 타이머를 가리지 않는다
                 assert!(!right || x > 1125.0);
             }
         }
@@ -1031,6 +1158,8 @@ fn speed() {
     time("단계", &|| assert!(v::read_step(&cut(&f, v::HEADER)).is_some()));
     time("점수", &|| assert!(v::read_score(&cut(&f, v::SCORE)).is_some()));
     time("타이밍 바", &|| assert!(v::read_bar(&cut(&f, v::BAR)).is_none()));
+    let bar = load("bar_a.png");
+    time("타이밍 바의 화살표", &|| assert!(v::read_bar(&bar).is_some()));
     // 1440p 화면에서 카드 영역 캡처
     let shot = crate::win::capture((192, 264, 557, 655)).unwrap();
     time("축소만", &|| assert_eq!(resize(&shot, 435, 512).w, 435));

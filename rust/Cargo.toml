@@ -1,6 +1,6 @@
 [package]
 name = "silverbarista"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2024"
 license = "MIT"
 description = "SilverPalace 커피 공방 매크로"
@@ -15,7 +15,7 @@ miniz_oxide = { version = "0.8", features = ["with-alloc"] }
 png = "0.18"
 raw-window-handle = "0.6"
 serde_json = { version = "1", features = ["preserve_order"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Security", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Networking_WinHttp", "Win32_Security", "Win32_Security_Cryptography", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 embed-resource = "3.0.12"

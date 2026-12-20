@@ -11,6 +11,7 @@ pub struct BarAim {
 }
 
 const BAR_WINDOW: f64 = 0.075;
+const BAR_REACH: f64 = 0.25; // 화면을 드문드문 읽을 때는 이 안의 세 번으로 맞춘다
 
 impl BarAim {
     pub fn new(lag: f64) -> Self {
@@ -21,28 +22,39 @@ impl BarAim {
         *self = BarAim::new(self.lag);
     }
 
-    pub fn push(&mut self, now: f64, arrow: f64, top: f64, bottom: f64) -> bool {
+    /// 누를 때가 되었으면 몇 초 뒤에 누를지. 다음 화면을 읽기 전에 지나갈 것 같으면 미리 알려 준다.
+    pub fn push(&mut self, now: f64, arrow: f64, top: f64, bottom: f64) -> Option<f64> {
         let (center, half) = ((top + bottom) / 2.0, (bottom - top) / 2.0);
         if self.samples.last().is_some_and(|s| s[1..] == [arrow, center]) {
-            return false; // 같은 영상 프레임을 다시 읽은 것
+            return None; // 같은 영상 프레임을 다시 읽은 것
         }
+        let step = self.samples.last().map_or(0.0, |s| now - s[0]);
         self.samples.push([now, arrow, center]);
-        self.samples.retain(|s| now - s[0] <= BAR_WINDOW);
+        let third = self.samples.len().saturating_sub(3);
+        let mut i = 0;
+        self.samples.retain(|s| {
+            i += 1;
+            now - s[0] <= if i > third { BAR_REACH } else { BAR_WINDOW }
+        });
         if self.samples.len() < 3 {
-            return false;
+            return None;
         }
         let (a, va, err) = fit(&self.samples, now, 1);
         let (c, vc, _) = fit(&self.samples, now, 2);
         let speed = va - vc;
         if speed.abs() < 20.0 || err > (va.abs() * 0.02).max(8.0) {
             self.last = None; // 멈췄거나 방향을 바꾸는 중
-            return false;
+            return None;
         }
         let ahead = (a - c) + speed * self.lag; // 실제로 눌릴 때 금색 중심과의 거리
         let crossed = self.last.is_some_and(|last| last * ahead < 0.0);
         self.last = Some(ahead);
         self.info = format!("속도 {va:.0}, 예상 오차 {ahead:.0}/{half:.0}");
-        ahead.abs() <= half * 0.35 || (crossed && ahead.abs() <= half * 0.8)
+        let wait = -ahead / speed; // 금색 중심에서 눌리기까지 남은 시간
+        if (0.0..=step.min(0.1)).contains(&wait) {
+            return Some(wait);
+        }
+        (ahead.abs() <= half * 0.35 || (crossed && ahead.abs() <= half * 0.8)).then_some(0.0)
     }
 }
 

@@ -44,6 +44,9 @@ pub struct Data {
     pub target_on: bool,
     pub tickets: u32,
     pub auto_exit: bool,
+    /// "제조 시작" 화면에서 켜면 남은 일정표를 모두 쓸지
+    pub use_all: bool,
+    pub auto_update: bool,
     pub widget: bool,
     /// 위젯을 점수 왼쪽에 둘지, 화면 왼쪽 위에 둘지
     pub widget_right: bool,
@@ -60,6 +63,8 @@ impl Default for Data {
             target_on: true,
             tickets: 100,
             auto_exit: true,
+            use_all: false,
+            auto_update: true,
             widget: true,
             widget_right: true,
             key_toggle: 8,
@@ -101,7 +106,7 @@ impl Data {
             Some("left") => d.widget_right = false,
             _ => {}
         }
-        for (key, slot) in [("target_on", &mut d.target_on), ("auto_exit", &mut d.auto_exit), ("widget", &mut d.widget), ("dry", &mut d.dry)] {
+        for (key, slot) in [("target_on", &mut d.target_on), ("auto_exit", &mut d.auto_exit), ("use_all", &mut d.use_all), ("auto_update", &mut d.auto_update), ("widget", &mut d.widget), ("dry", &mut d.dry)] {
             if let Some(on) = get(key).and_then(Value::as_bool) {
                 *slot = on;
             }
@@ -127,6 +132,8 @@ impl Data {
         out.insert("target_on".into(), json!(self.target_on));
         out.insert("tickets".into(), json!(self.tickets));
         out.insert("auto_exit".into(), json!(self.auto_exit));
+        out.insert("use_all".into(), json!(self.use_all));
+        out.insert("auto_update".into(), json!(self.auto_update));
         out.insert("widget".into(), json!(self.widget));
         out.insert("widget_pos".into(), json!(if self.widget_right { "right" } else { "left" }));
         out.insert("key_toggle".into(), json!(key_name(self.key_toggle)));

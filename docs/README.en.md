@@ -43,7 +43,13 @@ The app follows your Windows language. To change it, use **Advanced → 언어 /
 
 Every 500 points earns one box, up to 50 per round, and claiming a box costs 2 tickets. When the goal is met the macro ends the round, claims and stops. If a round ends early, or the goal needs more than one round, it claims and retries.
 
+To spend everything you have left, turn on **Use all tickets from the start screen** and press **F8** on the game's start screen (the one with the 제조 시작 button). The macro reads your remaining tickets, starts the round and keeps going until they are used. It does not start if it can't read the number.
+
 Press **F8** before ending a round yourself. Otherwise the macro claims the reward and starts another round.
+
+## Updates and privacy
+
+The app checks GitHub for a new version when it starts and every 6 hours. It replaces the exe only if the download matches the release's SHA-256, and the new version runs after a restart. You can turn this off under **Advanced → Automatic updates**. Nothing else uses the network, and your screen, settings and logs are never sent.
 
 ## Build
 

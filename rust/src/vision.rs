@@ -67,6 +67,9 @@ pub const REWARD: Region = (932, 1000, 136, 58); // 보상 화면의 "다시 도
 pub const CLAIMED: Region = (1196, 1000, 136, 58); // 수령한 뒤 화면의 "다시 도전"
 pub const COST: Region = (1370, 960, 110, 32); // "보상 수령" 위의 일정표 소모량
 pub const COUNT: Region = (930, 608, 140, 36); // 보상 화면의 상자 개수 "고른 수/번 수"
+pub const PEAK: Region = (1366, 214, 194, 80); // 영업을 시작하기 전 화면의 제목 "영업 피크"
+pub const START: Region = (1650, 950, 126, 56); // 그 화면의 "제조 시작"
+pub const TICKETS: Region = (1660, 42, 133, 36); // 그 화면의 남은 일정표 "50/300"
 pub const NEXT: Region = (1728, 1014, 50, 30); // "다음" 글자 (활성 여부)
 
 pub const SLOT_X: [usize; 4] = [210, 315, 420, 525];
@@ -120,8 +123,10 @@ struct Art {
     money: Template,
     digits: Vec<Template>,
     counts: Vec<Template>,
+    tickets: Vec<Template>,
     steps: [Template; 2],
     arrow: Template,
+    lobby: [Template; 2],
 }
 
 /// 배경이 움직이는 화면은 흰 글자만 남는 최소 채널로 본다.
@@ -137,6 +142,10 @@ static ART: LazyLock<Art> = LazyLock::new(|| {
     let counts = [
         png!("_count0"), png!("_count1"), png!("_count2"), png!("_count3"), png!("_count4"), png!("_count5"), png!("_count6"),
         png!("_count7"), png!("_count8"), png!("_count9"),
+    ];
+    let tickets = [
+        png!("_ticket0"), png!("_ticket1"), png!("_ticket2"), png!("_ticket3"), png!("_ticket4"), png!("_ticket5"),
+        png!("_ticket6"), png!("_ticket7"), png!("_ticket8"), png!("_ticket9"),
     ];
     Art {
         icons: Item::ALL
@@ -155,8 +164,10 @@ static ART: LazyLock<Art> = LazyLock::new(|| {
         money: Template::new(&png!("_money").min()),
         digits: digits.iter().map(|img| Template::new(&img.channel(0))).collect(),
         counts: counts.iter().map(|img| Template::new(&glyph(&img.channel(1)))).collect(),
+        tickets: tickets.iter().map(|img| Template::new(&glyph(&img.channel(0)))).collect(),
         steps: [Template::new(&png!("_step1")), Template::new(&png!("_step2"))],
         arrow: Template::new(&arrow_mask(&png!("_arrow"))),
+        lobby: [png!("_peak"), png!("_start")].map(|img| Template::new(&img.min())),
     }
 });
 
@@ -330,7 +341,8 @@ pub fn read_bar(img: &Img) -> Option<Bar> {
     if bottom - top + 1 > gold.len() + 6 {
         return None;
     }
-    let (score, _, y) = Scene::new(&arrow_mask(img)).find(&ART.arrow);
+    // 화살표는 위아래로만 움직인다 (왼쪽 끝이 늘 9). 좁게 찾아야 자주 읽는다
+    let (score, _, y) = Scene::new(&arrow_mask(&img.crop(5, 0, 78, img.h))).find(&ART.arrow);
     Some(Bar { arrow: (score >= 0.6).then_some(y + ARROW_TIP), top, bottom })
 }
 
@@ -389,6 +401,48 @@ pub fn read_count(img: &Img) -> Option<(u32, u32)> {
     }
     let [(a, picked), (b, earned)] = sides;
     ((1..=2).contains(&a) && (1..=2).contains(&b) && 1 <= picked && picked <= earned && earned <= 50).then_some((picked, earned))
+}
+
+/// 영업을 시작하기 전 화면인지 (제목과 "제조 시작" 버튼).
+pub fn is_lobby(title: &Img, button: &Img) -> bool {
+    [title, button].iter().zip(&ART.lobby).all(|(img, t)| Scene::new(&img.min()).score(t) >= 0.75)
+}
+
+/// 남은 일정표 "50/300"의 앞 숫자. 왼쪽에 일정표 그림이 붙어 있다. 한 글자라도 애매하면 None.
+pub fn read_tickets(img: &Img) -> Option<u32> {
+    let gray = img.min();
+    let parts = blobs(&gray, 90, 12);
+    // 빗금: 위쪽은 오른쪽에, 아래쪽은 왼쪽에 치우친다
+    let slanted = |&(x, y, w, h): &Region| {
+        let middle = |rows: std::ops::Range<usize>| {
+            let (mut sum, mut n) = (0.0, 0.0);
+            for (i, j) in rows.flat_map(|j| (x..x + w).map(move |i| (i, j))) {
+                let v = f64::from(gray.px(i, j)[0].saturating_sub(60));
+                (sum, n) = (sum + v * (i - x) as f64, n + v);
+            }
+            if n > 0.0 { sum / n } else { 0.0 }
+        };
+        (20..=27).contains(&h) && (5..=13).contains(&w) && middle(y..y + h / 4) - middle(y + h - h / 4..y + h) > w as f64 * 0.45
+    };
+    let slash: Vec<usize> = (0..parts.len()).filter(|i| slanted(&parts[*i])).collect();
+    let [slash] = slash[..] else { return None };
+    let digit = |&(x, y, w, h): &Region| {
+        if !(15..=24).contains(&h) || w > 16 {
+            return None;
+        }
+        best_digit(&glyph(&gray.crop(x, y, w, h)), &ART.tickets, 0.6, 0.12)
+    };
+    // 빗금에서 왼쪽으로 한 글자씩. 일정표 그림과는 글자 사이보다 넓게 떨어져 있다
+    let (mut left, mut value, mut ten) = (parts[slash].0 + 2, 0, 1);
+    for part in parts[..slash].iter().rev() {
+        if left.saturating_sub(part.0 + part.2) > 7 {
+            break;
+        }
+        (value, left) = (value + digit(part)? * ten, part.0);
+        ten *= 10;
+    }
+    let limit = parts[slash + 1..].iter().try_fold(0, |all, p| Some(all * 10 + digit(p)?))?;
+    (ten > 1 && ten <= 1000 && limit >= 10).then_some(value)
 }
 
 /// limit 보다 밝고 least 보다 넓은 덩어리들의 (x, y, w, h), 왼쪽부터.

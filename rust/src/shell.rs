@@ -28,7 +28,7 @@ use crate::lang::{Lang, tr};
 use crate::look::{self, LINE, MUTED, SURFACE, Shape, TEXT, View, comma, coverage, in_round};
 use crate::settings::Data;
 use crate::win::{self, Canvas, Rect, wide};
-use crate::{app, trf, ui, vision as v};
+use crate::{app, trf, ui, update, vision as v};
 
 pub const HUD_WIDTH: f64 = 260.0;
 pub const HUD_HEIGHT: f64 = 71.0;
@@ -52,13 +52,13 @@ thread_local! {
     static SHELL: RefCell<Option<Shell>> = const { RefCell::new(None) };
 }
 
-/// 게임 좌표(2000x1125) 기준 위젯 자리. 매크로가 읽는 영역과 겹치지 않는 두 자리만 쓰고,
+/// 게임 좌표(2000x1125) 기준 위젯 자리. 오른쪽 자리는 시작 화면의 남은 일정표를 가리지 않는다. 매크로가 읽는 영역과 겹치지 않는 두 자리만 쓰고,
 /// 창이 작으면 그 자리에 들어가게 줄인다. (화면상의 x, y, w, h)
 pub fn hud_place(game: Rect, right: bool, dpi_scale: f64) -> Rect {
     let k = f64::from(game.2) / v::BASE_W;
-    let scale = dpi_scale.min(125.0 * k / HUD_HEIGHT).min(660.0 * k / HUD_WIDTH);
+    let scale = dpi_scale.min(125.0 * k / HUD_HEIGHT).min(470.0 * k / HUD_WIDTH);
     let (w, h) = ((HUD_WIDTH * scale).round(), (HUD_HEIGHT * scale).round());
-    let x = if right { 1795.0 * k - w } else { 125.0 * k };
+    let x = if right { 1600.0 * k - w } else { 125.0 * k };
     (game.0 + x.round() as i32, game.1 + (12.0 * k).round() as i32, w as i32, h as i32)
 }
 
@@ -209,6 +209,9 @@ impl Shell {
         };
         if finished {
             self.notify(NIM_DELETE, view.mode, view.lang);
+            if self.shared.lock().restart {
+                update::restart();
+            }
             app::exit();
         }
         let shown = (view.mode, view.lang);

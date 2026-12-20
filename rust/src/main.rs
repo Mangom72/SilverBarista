@@ -14,10 +14,11 @@ mod shell;
 #[cfg(test)]
 mod tests;
 mod ui;
+mod update;
 mod vision;
 mod win;
 
-use windows_sys::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
+use windows_sys::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError};
 use windows_sys::Win32::System::Threading::CreateMutexW;
 use windows_sys::Win32::UI::HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext};
 use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
@@ -35,7 +36,21 @@ fn alert(text: &str) {
 fn already_running() -> bool {
     // 시험용으로 따로 띄운 것은 원래 앱과 겹쳐도 된다
     let name = if std::env::var_os("SILVERBARISTA_DATA").is_some() { format!("{}.test", app::NAME) } else { app::NAME.into() };
-    unsafe { CreateMutexW(std::ptr::null(), 0, wide(&name).as_ptr()).is_null() || GetLastError() == ERROR_ALREADY_EXISTS }
+    // 업데이트로 다시 켜질 때는 앞의 프로그램이 끝나기를 기다린다
+    let tries = if std::env::args().any(|a| a == "--restarted") { 100 } else { 1 };
+    for n in 1..=tries {
+        let handle = unsafe { CreateMutexW(std::ptr::null(), 0, wide(&name).as_ptr()) };
+        if !handle.is_null() && unsafe { GetLastError() } != ERROR_ALREADY_EXISTS {
+            return false; // 프로그램이 끝날 때까지 쥐고 있는다
+        }
+        if !handle.is_null() {
+            unsafe { CloseHandle(handle) };
+        }
+        if n < tries {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    }
+    true
 }
 
 fn main() {
@@ -51,7 +66,8 @@ fn main() {
     app::start_log();
     std::panic::set_hook(Box::new(|info| log!("오류: {info}")));
     let shared = Shared::new(settings);
-    let (keys, play, shell) = (shared.clone(), shared.clone(), shared.clone());
+    let (keys, play, shell, news) = (shared.clone(), shared.clone(), shared.clone(), shared.clone());
+    std::thread::spawn(move || update::watch(&news));
     std::thread::spawn(move || watch_keys(&keys));
     std::thread::spawn(move || {
         vision::warm_up();

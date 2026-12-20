@@ -34,6 +34,8 @@ pub const CLAIM_BUTTON: Pos = (1352, 1029); // 보상 화면의 "보상 수령"
 pub const MINUS_BUTTON: Pos = (828, 547); // 보상 화면에서 받을 상자 줄이기
 pub const RETRY_BUTTON: Pos = (1264, 1029); // 수령한 뒤의 "다시 도전"
 
+pub const START_BUTTON: Pos = (1712, 979); // 영업 전 화면의 "제조 시작"
+
 /// 재료 버튼. 원두와 토핑은 세 개씩 같은 자리에 있다.
 pub fn button_of(item: Item) -> Pos {
     match item {
@@ -108,6 +110,8 @@ pub struct State {
     short: bool,
     /// 끝낸 판의 목표 점수
     last_goal: Option<Option<u32>>,
+    /// 시작 화면에서 읽은 남은 일정표. 있으면 설정한 장수 대신 이만큼 모두 쓴다
+    pub all: Option<u32>,
     elapsed: f64,
     since: Option<Instant>,
     pub order: Option<Order>,
@@ -117,6 +121,10 @@ pub struct State {
     pub message: (&'static str, Values),
     pub failed: bool,
     pub finished: bool,
+    /// 받아 둔 새 버전
+    pub updated: Option<String>,
+    /// 끝낸 뒤 새 버전을 켤지
+    pub restart: bool,
 }
 
 impl State {
@@ -134,6 +142,7 @@ impl State {
             before: 0,
             short: false,
             last_goal: None,
+            all: None,
             elapsed: 0.0,
             since: None,
             order: None,
@@ -142,6 +151,8 @@ impl State {
             message: ("", Vec::new()),
             failed: false,
             finished: false,
+            updated: None,
+            restart: false,
         }
     }
 
@@ -178,28 +189,43 @@ impl State {
         }
     }
 
+    /// 목표까지 채울 상자 수.
+    pub fn boxes(&self) -> u32 {
+        self.all.map_or(self.data().boxes(), |n| n / BOX_TICKETS)
+    }
+
+    fn target_on(&self) -> bool {
+        self.all.is_some() || self.data().target_on
+    }
+
+    /// 목표에 닿으면 스스로 종료하고 수령하는지.
+    fn auto_exit(&self) -> bool {
+        self.all.is_some() || (self.data().target_on && self.data().auto_exit)
+    }
+
     /// 이번 판에서 채울 점수. 목표를 껐으면 None.
     pub fn goal(&self) -> Option<u32> {
-        if !self.data().target_on {
+        if !self.target_on() {
             return None;
         }
         if let Some(goal) = self.last_goal {
             return goal;
         }
-        Some(self.data().boxes().saturating_sub(self.banked).clamp(1, BOX_MAX) * BOX_POINTS)
+        Some(self.boxes().saturating_sub(self.banked).clamp(1, BOX_MAX) * BOX_POINTS)
     }
 
     /// 전체 목표 중 채운 비율. 목표를 껐거나 점수를 아직 모르면 None.
     pub fn progress(&self) -> Option<f32> {
-        let score = self.gate.value.filter(|_| self.data().target_on)?;
+        let score = self.gate.value.filter(|_| self.target_on())?;
         let now = if self.last_goal.is_some() { 0 } else { score.min(BOX_MAX * BOX_POINTS) };
-        Some((((self.banked * BOX_POINTS + now) as f32) / ((self.data().boxes() * BOX_POINTS) as f32)).min(1.0))
+        Some((((self.banked * BOX_POINTS + now) as f32) / ((self.boxes() * BOX_POINTS) as f32)).min(1.0))
     }
 
     /// 멈춘 뒤 목표를 바꾸면 예전 "목표 도달" 표시를 지운다.
     pub fn target_changed(&mut self) {
         if self.reached {
             (self.reached, self.last_goal, self.banked, self.message) = (false, None, 0, ("", Vec::new()));
+            self.all = None;
         }
     }
 
@@ -215,7 +241,7 @@ impl State {
         }
         (self.failed, self.reached, self.gate) = (false, false, ScoreGate::default());
         (self.done, self.retries, self.banked) = (0, 0, 0);
-        (self.round, self.leaving, self.last_goal) = (1, Leaving::No, None);
+        (self.round, self.leaving, self.last_goal, self.all) = (1, Leaving::No, None, None);
         self.since = Some(Instant::now());
         self.say("시작", Vec::new());
         self.run = self.run.wrapping_add(1);
@@ -310,6 +336,16 @@ pub trait World {
 
     fn count(&mut self) -> Run<Option<(u32, u32)>> {
         Ok(v::read_count(&self.grab(v::COUNT)?))
+    }
+
+    /// 영업을 시작하기 전 화면인지.
+    fn lobby(&mut self) -> Run<bool> {
+        Ok(v::is_lobby(&self.grab(v::PEAK)?, &self.grab(v::START)?))
+    }
+
+    /// 그 화면의 남은 일정표.
+    fn tickets(&mut self) -> Run<Option<u32>> {
+        Ok(v::read_tickets(&self.grab(v::TICKETS)?))
     }
 
     /// 영업을 끝낼 때 지나는 화면.
@@ -422,6 +458,27 @@ enum Arrival {
     Bar,
 }
 
+/// 타이밍 바를 어떻게 읽었는지. 안 눌렸을 때 이유를 기록으로 알 수 있게 한다.
+#[derive(Default)]
+struct Reads {
+    all: u32,
+    lost: u32,
+    low: usize,
+    high: usize,
+    presses: u32,
+}
+
+impl Reads {
+    fn add(&mut self, arrow: Option<usize>) {
+        self.all += 1;
+        match arrow {
+            Some(a) if self.high == 0 => (self.low, self.high) = (a, a),
+            Some(a) => (self.low, self.high) = (self.low.min(a), self.high.max(a)),
+            None => self.lost += 1,
+        }
+    }
+}
+
 pub struct Macro<W> {
     shared: Shared,
     pub world: W,
@@ -518,8 +575,7 @@ impl<W: World> Macro<W> {
         let mut s = self.state();
         let goal = s.goal();
         s.gate.push(read, goal, now);
-        let d = s.data();
-        if s.gate.hit && d.target_on && d.auto_exit && !d.dry { Err(Halt::Reached) } else { Ok(()) }
+        if s.gate.hit && s.auto_exit() && !s.data().dry { Err(Halt::Reached) } else { Ok(()) }
     }
 
     /// 자동 종료를 껐을 때: 목표에 닿았으면 만들던 커피까지 끝내고 Step 1에서 멈춘다.
@@ -545,7 +601,7 @@ impl<W: World> Macro<W> {
         s.banked += got;
         s.leaving = Leaving::Exit;
         let score = s.gate.value.map_or("-".into(), |x| x.to_string());
-        log!("    {}판째: 점수 {score}, 상자 {got}개 (합계 {} / {})", s.round, s.banked, s.data().boxes());
+        log!("    {}판째: 점수 {score}, 상자 {got}개 (합계 {} / {})", s.round, s.banked, s.boxes());
         got
     }
 
@@ -580,7 +636,7 @@ impl<W: World> Macro<W> {
                 }
                 Some(Screen::Claimed) => {
                     let mut s = self.state();
-                    let (used, all) = (s.banked * BOX_TICKETS, s.data().boxes());
+                    let (used, all) = (s.banked * BOX_TICKETS, s.boxes());
                     let n = ("n", used.to_string());
                     if s.short || s.banked >= all {
                         (s.leaving, s.reached) = (Leaving::No, !s.short);
@@ -628,7 +684,7 @@ impl<W: World> Macro<W> {
     fn fit_count(&mut self) -> Run<()> {
         let want = {
             let s = self.state();
-            s.data().boxes().saturating_sub(s.before).max(1)
+            s.boxes().saturating_sub(s.before).max(1)
         };
         let mut pressed = 0;
         for _ in 0..15 {
@@ -694,8 +750,18 @@ impl<W: World> Macro<W> {
     /// 화살표가 금색 구간에 올 때마다 스페이스. 바가 사라지면 끝 (보통 두 번).
     fn play_bar(&mut self) -> Run<()> {
         self.say("타이밍 바", Vec::new());
-        let (mut aim, mut presses) = (BarAim::new(BAR_LAG), 0);
         let begin = self.world.now();
+        let mut reads = Reads::default();
+        let done = self.aim_bar(begin, &mut reads);
+        let Reads { all, lost, low, high, presses } = reads;
+        let sec = self.world.now() - begin;
+        let every = sec * 1000.0 / f64::from(all.max(1));
+        log!("    바 {sec:.1}초: {all}번 읽음 (평균 {every:.0}ms), 화살표 못 찾음 {lost}번, 움직임 {low}~{high}, {presses}번 누름");
+        done
+    }
+
+    fn aim_bar(&mut self, begin: f64, reads: &mut Reads) -> Run<()> {
+        let mut aim = BarAim::new(BAR_LAG);
         let mut seen = begin;
         let mut pressed = f64::NEG_INFINITY;
         let mut trace: Vec<String> = Vec::new();
@@ -706,15 +772,20 @@ impl<W: World> Macro<W> {
             let cooling = now - pressed < BAR_COOLDOWN;
             if let Some(Bar { arrow, top, bottom }) = state {
                 seen = now;
+                reads.add(arrow);
                 if cooling {
                     let arrow = arrow.map_or("-".into(), |a| a.to_string());
                     trace.push(format!("{:.0}ms:{arrow}", (now - pressed) * 1000.0));
                 } else if let Some(arrow) = arrow
-                    && aim.push(now, arrow as f64, top as f64, bottom as f64)
+                    && let Some(wait) = aim.push(now, arrow as f64, top as f64, bottom as f64)
                 {
+                    // 읽는 데 걸린 시간만큼은 이미 지났다
+                    let left = now + wait - self.world.now();
+                    self.world.sleep(left.max(0.0))?;
+                    pressed = self.world.now();
                     self.world.tap(Key::Space)?;
-                    (presses, pressed) = (presses + 1, now);
-                    log!("    바 {presses}번째 누름: 화살표 {arrow}, 금색 {top}~{bottom}, {}", aim.info);
+                    reads.presses += 1;
+                    log!("    바 {}번째 누름: 화살표 {arrow}, 금색 {top}~{bottom}, {}, {:.0}ms 뒤", reads.presses, aim.info, wait * 1000.0);
                     aim.clear();
                 }
             } else if now - seen > 0.4 {
@@ -730,7 +801,7 @@ impl<W: World> Macro<W> {
             }
             self.world.sleep(0.001)?;
         }
-        self.say("타이밍 바 끝 ({n}번 누름)", vec![("n", presses.to_string())]);
+        self.say("타이밍 바 끝 ({n}번 누름)", vec![("n", reads.presses.to_string())]);
         Ok(())
     }
 
@@ -860,11 +931,61 @@ impl<W: World> Macro<W> {
         }
     }
 
+    /// "제조 시작" 화면에서 켰으면 남은 일정표를 읽어 목표로 삼고 영업을 시작한다.
+    /// 켠 뒤 아무것도 하지 않았을 때만 한다 (하다가 나온 사람의 일정표를 쓰지 않게).
+    fn open_shop(&mut self) -> Run<bool> {
+        let fresh = {
+            let s = self.state();
+            s.data().use_all && s.all.is_none() && s.gate.value.is_none() && s.done == 0 && s.banked == 0 && s.round == 1
+        };
+        if !fresh || !self.world.lobby()? {
+            return Ok(false);
+        }
+        self.say("남은 일정표 확인", Vec::new());
+        let mut last = None;
+        let sure = self.wait(
+            5.0,
+            &mut |m| {
+                let now = m.world.tickets()?;
+                let same = now.is_some() && now == last;
+                last = now;
+                if !same {
+                    m.world.sleep(0.2)?;
+                }
+                Ok(same)
+            },
+            &mut |_| Ok(()),
+        )?;
+        let Some(n) = last.filter(|_| sure) else {
+            let img = self.world.grab(v::TICKETS)?;
+            app::save_debug("tickets.png", &img);
+            self.give_up("남은 일정표를 못 읽어 시작하지 않음")?;
+            return Ok(false);
+        };
+        if n < BOX_TICKETS {
+            self.state().stop("남은 일정표가 없어 시작하지 않음", Vec::new());
+            return Err(Halt::Stopped);
+        }
+        {
+            let mut s = self.state();
+            s.all = Some(n);
+            s.say("남은 일정표 {n}장을 모두 씁니다", vec![("n", n.to_string())]);
+        }
+        for _ in 0..3 {
+            self.click(START_BUTTON)?;
+            if self.wait(3.0, &mut |m| Ok(!m.world.lobby()?), &mut |_| Ok(()))? {
+                return Ok(true);
+            }
+        }
+        self.give_up("제조 시작이 안 눌림")?;
+        Ok(false)
+    }
+
     /// 목표를 채우기 전에 시간이 다 되어 끝난 판인지.
     fn round_over(&mut self) -> Run<bool> {
         let chained = {
             let s = self.state();
-            s.data().target_on && s.data().auto_exit && s.gate.value.is_some()
+            s.auto_exit() && s.gate.value.is_some()
         };
         Ok(chained && matches!(self.world.screen()?, Some(Screen::Result | Screen::Reward)))
     }
@@ -884,6 +1005,8 @@ impl<W: World> Macro<W> {
                 } else if self.world.dialog()? {
                     self.say("확인창 처리", Vec::new());
                     self.confirm_remake()?;
+                } else if self.open_shop()? {
+                    continue;
                 } else if self.round_over()? {
                     if self.bank() == 0 {
                         return self.give_up("상자를 하나도 못 채워 멈춤");

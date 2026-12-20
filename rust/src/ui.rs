@@ -10,6 +10,7 @@ use eframe::egui::{
     Vec2, ViewportCommand, WidgetInfo, Role, pos2, vec2,
 };
 use egui::epaint::text::VariationCoords;
+use egui::text::{CCursor, CCursorRange};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use windows_sys::Win32::Foundation::HWND;
 use windows_sys::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_WINDOW_CORNER_PREFERENCE, DwmSetWindowAttribute};
@@ -21,7 +22,7 @@ use crate::look::{self, Shape, View, comma};
 use crate::settings::{
     BOX_MAX, BOX_POINTS, BOX_REWARD, BOX_TICKETS, Data, GFN, TICKETS_LIMIT, key_name, step_tickets,
 };
-use crate::{app, trf, win};
+use crate::{app, trf, update, win};
 
 const SIZE: Vec2 = vec2(430.0, 640.0);
 
@@ -338,6 +339,23 @@ impl Window {
             if button(ui, &label, (13.0, 600), vec2(ui.available_width(), 36.0), look).clicked() {
                 self.shared.lock().toggle();
             }
+            let (updated, running) = {
+                let s = self.shared.lock();
+                (s.updated.clone(), s.running)
+            };
+            if let Some(version) = updated {
+                let title = trf!(data.lang, "새 버전 {v}을 받았습니다", v = version);
+                let press = |ui: &mut Ui| {
+                    ui.add_enabled_ui(!running, |ui| button(ui, tr(data.lang, "다시 시작"), (13.0, 500), vec2(84.0, 32.0), Look::Plain)).inner
+                };
+                if row(ui, &title, 32.0, press).clicked() {
+                    let mut s = self.shared.lock();
+                    if !s.running {
+                        s.restart = true;
+                        s.request_quit();
+                    }
+                }
+            }
             let height = ui.available_height() - 28.0 - 12.0;
             ScrollArea::vertical().max_height(height).min_scrolled_height(height).auto_shrink(false).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
@@ -413,6 +431,10 @@ impl Window {
             toggle(ui, "자동으로 영업 종료하고 수령", &mut new.auto_exit);
         });
         note(ui, hint(&data));
+        toggle(ui, "시작 화면에서 남은 일정표 모두 쓰기", &mut new.use_all);
+        if data.use_all {
+            note(ui, trf!(lang, "'제조 시작' 화면에서 {key}를 누르면 남은 일정표를 읽어 모두 씁니다.", key = key_name(data.key_toggle)));
+        }
 
         section(ui, t("게임 창"), false);
         self.pick_window(ui, &data);
@@ -441,6 +463,8 @@ impl Window {
         if let Some(lang) = row(ui, "언어 / Language", 32.0, |ui| combo(ui, "lang", &lang, &langs, None, &mut open)) {
             new.lang = lang;
         }
+        toggle(ui, "자동 업데이트", &mut new.auto_update);
+        note(ui, trf!(lang, "지금 버전 {v}. 새 버전이 있으면 GitHub에서 받아 둡니다.", v = update::VERSION));
         toggle(ui, "인식만 하기 (입력 안 함)", &mut new.dry);
         if row(ui, t("실행 기록"), 32.0, |ui| button(ui, t("열기"), (13.0, 500), vec2(64.0, 32.0), Look::Plain)).clicked() {
             let _ = std::process::Command::new("notepad").arg(app::log_path()).spawn();
@@ -512,6 +536,13 @@ impl Window {
             .char_limit(4)
             .margin(Margin::symmetric(8, 4));
         let field = ui.add_sized(vec2(84.0, 32.0), edit);
+        if field.gained_focus() {
+            // 바로 새 숫자를 쓸 수 있게 전체를 고른다
+            let mut state = egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
+            let all = CCursorRange::two(CCursor::new(0), CCursor::new(TICKETS_LIMIT.to_string().len()));
+            state.cursor.set_char_range(Some(all));
+            state.store(ui.ctx(), id);
+        }
         let down = button(ui, "−", (15.0, 600), vec2(32.0, 32.0), Look::Plain);
         if field.gained_focus() {
             self.typing = Some(tickets.to_string());
