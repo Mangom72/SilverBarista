@@ -188,7 +188,7 @@ impl View {
     }
 
     /// 문서 그림에 쓰는 예시 값.
-    #[cfg(debug_assertions)]
+    #[cfg(any(debug_assertions, test))]
     pub fn example(lang: Lang) -> View {
         use crate::vision::Item::*;
         View {

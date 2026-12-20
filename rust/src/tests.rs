@@ -100,6 +100,11 @@ fn reads_bar() {
         let bar = v::read_bar(&cut(&f, v::BAR)).unwrap();
         assert!(bar.arrow.unwrap().abs_diff(182) <= 2 && bar.top.abs_diff(161) <= 2 && bar.bottom.abs_diff(216) <= 2, "{bar:?}");
     }
+    // 게임에서 캡처한 바. 금색이 위의 화면보다 밝다.
+    for (name, arrow) in [("bar_a.png", 420), ("bar_b.png", 398)] {
+        let bar = v::read_bar(&load(name)).unwrap();
+        assert!(bar.arrow.unwrap().abs_diff(arrow) <= 2 && bar.top.abs_diff(372) <= 2 && bar.bottom.abs_diff(428) <= 2, "{bar:?}");
+    }
 }
 
 #[test]

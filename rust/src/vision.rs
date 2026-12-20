@@ -310,16 +310,16 @@ pub fn read_bar(img: &Img) -> Option<Bar> {
             }
         }
         let mean = sum.map(|s| s / 8.0);
-        let near = |color: [f64; 3]| mean.iter().zip(color).all(|(a, b)| (a - b).abs() < 22.0);
+        let near = |color: [f64; 3], gap: f64| mean.iter().zip(color).all(|(a, b)| (a - b).abs() < gap);
         let is_black = mean.iter().all(|m| *m < 45.0);
-        let is_gold = near([135.0, 194.0, 226.0]);
+        let is_gold = near([142.0, 202.0, 240.0], 24.0); // 화면에 따라 빨강이 226~254로 다르다
         let flat = (0..3).all(|c| high[c] - low[c] < 30);
         if is_gold {
             gold.push(y);
         }
         if inside.contains(&y) {
             black += usize::from(is_black);
-            known += usize::from(flat && (is_black || is_gold || near([90.0, 135.0, 167.0])));
+            known += usize::from(flat && (is_black || is_gold || near([90.0, 135.0, 167.0], 22.0)));
         }
     }
     let n = inside.len() as f64;

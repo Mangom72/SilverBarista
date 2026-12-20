@@ -175,7 +175,7 @@ def read_bar(img):
     flat = col.max(axis=1) - col.min(axis=1)
     inside = slice(26, 548)       # 바의 둥근 양 끝은 뺀다
     black = rows.max(axis=1) < 45
-    gold = np.abs(rows - (135, 194, 226)).max(axis=1) < 22
+    gold = np.abs(rows - (142, 202, 240)).max(axis=1) < 24
     brown = np.abs(rows - (90, 135, 167)).max(axis=1) < 22
     known = (black | gold | brown) & (flat.max(axis=1) < 30)
     if known[inside].mean() < 0.93 or black[inside].mean() < 0.3:
