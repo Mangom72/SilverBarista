@@ -49,11 +49,11 @@ SilverBarista는 SilverPalace의 커피 공방(커피 주문, 일일 영업)을 
 - **UI 언어를 한국어로** 설정한 SilverPalace
 - **16:9** 게임 화면
 
-GeForce NOW 전체 화면(2560x1440)에서 만들고 확인했습니다. 다른 크기는 스크린샷을 720p부터 4K까지 바꿔 인식만 확인했고, PC에 직접 설치한 게임에서는 아직 확인하지 못했습니다.
+2560x1440 전체 화면에서 만들고 확인했습니다. SilverPalace 창이 아니어도 게임 화면이 나오는 다른 창을 골라 쓸 수 있습니다. 다른 크기는 스크린샷을 720p부터 4K까지 바꿔 인식만 확인했고, PC에 직접 설치한 게임에서는 아직 확인하지 못했습니다.
 
 ## 설치
 
-1. [SilverBarista.exe를 받아](https://github.com/Mangom72/SilverBarista/releases/latest/download/SilverBarista.exe) 원하는 폴더에 두고 실행하십시오. 설치 과정은 없습니다. 파일 하나에 모두 들어 있어 창이 뜨기까지 10초 정도 걸릴 수 있습니다.
+1. [SilverBarista.exe를 받아](https://github.com/Mangom72/SilverBarista/releases/latest/download/SilverBarista.exe) 원하는 폴더에 두고 실행하십시오. 설치 과정은 없고, 약 9MB인 파일 하나에 모두 들어 있습니다.
 2. Windows 검색에 나오게 하려면 **고급 → 시작 메뉴와 Windows 검색**에서 **추가**를 누르십시오. exe를 옮겼다면 **제거**한 뒤 다시 추가하십시오.
 
 서명하지 않은 프로그램이라 처음 실행할 때 Windows SmartScreen 경고가 뜰 수 있습니다. [릴리스](https://github.com/Mangom72/SilverBarista/releases/latest)에 적힌 SHA-256과 받은 파일을 비교한 뒤 실행하십시오.
@@ -67,7 +67,7 @@ Get-FileHash .\SilverBarista.exe
 ## 빠른 시작
 
 1. 게임 설정에서 **UI 언어를 한국어로** 바꾸십시오. 화면의 한국어 글자를 읽으므로 다른 언어에서는 작동하지 않습니다.
-2. **게임 창 → 매크로를 쓸 창**에서 게임 창을 고르십시오. 처음 실행하면 열려 있는 SilverPalace 창을 먼저 고르고, 없으면 GeForce NOW로 둡니다.
+2. **게임 창 → 매크로를 쓸 창**에서 게임 창을 고르십시오. 처음 실행하면 열려 있는 SilverPalace 창을 먼저 고릅니다. 다른 창에서 게임을 한다면 목록에서 그 창을 고르십시오.
 3. **사용할 일정표**에 쓸 장수를 넣으십시오. 가진 장수보다 많이 넣지 마십시오.
 4. 게임에서 커피 공방 영업을 시작하고 **F8**을 누르십시오. 다시 누르면 멈춥니다.
 
@@ -138,31 +138,32 @@ Get-FileHash .\SilverBarista.exe
 
 ## 개발
 
-Python 3.12, OpenCV, PySide6으로 만들었습니다.
+Rust로 만들었습니다. 화면은 egui, 위젯과 트레이, 입력은 Windows API를 바로 씁니다.
 
 | 위치 | 내용 |
 | --- | --- |
-| `src/main.py` / `app.py` | 실행 시작점 / 이름, 파일 위치, 시작 메뉴 |
-| `src/macro.py` | 입력, 진행 순서, 영업 종료와 수령 |
-| `src/vision.py` | 주문, 점수, 타이밍 바, 종료 화면 인식 |
-| `src/logic.py` | 주문 고르기, 타이밍 예측, 목표 판정 |
-| `src/ui.py` / `lang.py` | 창, 위젯, 트레이 / 앱 언어 |
-| `src/settings.py` | 설정 저장과 보상 계산 |
-| `assets/templates` | 인식용 이미지 |
-| `tests` | 테스트와 테스트용 화면 조각 |
+| `rust/src/main.rs` / `app.rs` | 실행 시작점 / 이름, 파일 위치, 실행 기록, 시작 메뉴 |
+| `rust/src/game.rs` / `win.rs` | 진행 순서, 영업 종료와 수령 / 창 찾기, 캡처, 입력 |
+| `rust/src/vision.rs` / `image.rs` | 주문, 점수, 타이밍 바, 종료 화면 인식 / 이미지 축소와 비교 |
+| `rust/src/logic.rs` | 주문 고르기, 타이밍 예측, 목표 판정 |
+| `rust/src/ui.rs` / `shell.rs` / `look.rs` | 설정 창 / 위젯과 트레이 / 색과 그림 |
+| `rust/src/lang.rs` / `settings.rs` | 앱 언어 / 설정 저장과 보상 계산 |
+| `rust/src/tests.rs` | 테스트 |
+| `assets/templates`, `tests/samples` | 인식용 이미지, 테스트용 화면 조각 |
+| `src`, `tests/test_macro.py` | 1.x Python 버전 |
+
+[Rust](https://rustup.rs/) 1.95 이상과 Visual Studio의 C++ 빌드 도구가 필요합니다.
 
 ```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\pip install -r requirements.txt pyinstaller
-.\.venv\Scripts\python src\main.py
-.\.venv\Scripts\python -m unittest discover -s tests
-.\.venv\Scripts\pyinstaller SilverBarista.spec
+cd rust
+cargo test --release
+cargo build --release
 ```
 
-테스트는 게임에 입력을 보내지 않습니다. exe는 `dist` 폴더에 만들어집니다.
+테스트는 게임에 입력을 보내지 않습니다. exe는 `rust/target/release` 폴더에 만들어집니다. MinGW로 만들 때는 Git Bash에서 `cargo` 대신 `./cargo.sh`를 쓰십시오. 의존성을 바꿨다면 `rust/licenses.py`를 실행해 라이선스 전문을 새로 모으십시오.
 
 ## 라이선스
 
-코드는 [MIT 라이선스](LICENSE)로 배포합니다. 게임 화면에서 가져온 이미지(`assets/templates`, `tests/samples`)의 권리는 게임사에 있으며 MIT 라이선스가 적용되지 않습니다. 글꼴과 구성 요소는 [타사 구성 요소 안내](THIRD_PARTY_NOTICES.md)를 참고하십시오.
+코드는 [MIT 라이선스](LICENSE)로 배포합니다. 게임 화면에서 가져온 이미지(`assets/templates`, `tests/samples`)의 권리는 게임사에 있으며 MIT 라이선스가 적용되지 않습니다. 글꼴과 구성 요소는 [타사 구성 요소 안내](THIRD_PARTY_NOTICES.md)를 참고하십시오. 전문은 앱의 **고급 → 라이선스**에서도 열 수 있습니다.
 
-SilverPalace 개발사·배급사, NVIDIA와 관련이 없는 개인 프로젝트입니다.
+SilverPalace 개발사·배급사와 관련이 없는 개인 프로젝트입니다.

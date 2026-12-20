@@ -19,3 +19,17 @@ jobs:
         env:
           PYTHONUTF8: "1"
           QT_QPA_PLATFORM: offscreen
+  rust:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup update stable --no-self-update && rustup default stable-x86_64-pc-windows-msvc
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SilverBarista
+          path: rust/target/release/SilverBarista.exe
